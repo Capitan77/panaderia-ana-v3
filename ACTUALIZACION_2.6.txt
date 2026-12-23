@@ -1,0 +1,18 @@
+PANADERÍA ANA — VERSIÓN 2.6
+
+CAMBIOS
+- No hay agenda, fecha seleccionable ni bloqueo automático por hora, día o capacidad de un intervalo. Delivery y recojo pueden confirmarse a cualquier hora si están habilitados. Se mantienen las validaciones de cuenta, cobertura, stock, puntos y precios. El administrador conserva la posibilidad de cerrar pedidos o deshabilitar una modalidad manualmente.
+- El carrito muestra, debajo de la dirección o lugar de recojo, un aviso compacto del tiempo aproximado desde la confirmación. Valores iniciales: 40 minutos de delivery y 15 minutos de preparación para recojo. La pantalla de pago recuerda el mismo tiempo. En Administración > Configuración se pueden editar los dos valores, sin programar.
+- El motor calcula la llegada/preparación estimada a partir de la hora de confirmación y guarda una copia de la duración en el pedido. No usa fechas ni tiempos enviados por el cliente. Si cruza medianoche muestra la fecha correcta, hora de Lima. Los comprobantes antiguos conservan sus horarios originales.
+- El comprobante muestra la fecha y hora del pedido, duración estimada y llegada o disponibilidad aproximada. El administrador registra la hora real cuando marca el pedido listo o entregado, permitiendo comparar con el estimado. El PDF descargado usa el mismo lienzo del comprobante visible; no es una boleta fiscal.
+- Conserva las fotografías, logo, temas, wireframes, cuentas, puntos, modo canje y administración de las versiones previas. No requiere servicios externos, nuevas dependencias ni pagos reales.
+
+CÓMO ABRIR
+1. Detén la versión anterior (Ctrl+C, confirma con S si Windows lo pregunta).
+2. Extrae el ZIP completo en una carpeta nueva. Abre la carpeta panaderia-ana en VS Code.
+3. Si quieres mantener tus datos SQLite, copia la carpeta data anterior con ambos servidores detenidos. Los nuevos tiempos se añaden automáticamente y no se alteran los pedidos existentes. No subas data, claves ni archivos privados a GitHub.
+4. Ejecuta npm.cmd run dev y abre http://localhost:3000. Node.js 22.16 o superior; no requiere instalar dependencias para ejecutar.
+5. Para publicar, la carpeta docs ya contiene el bundle compilado. En GitHub Pages usa la rama main y la carpeta /docs. Los datos del navegador son independientes por origen y ruta de publicación.
+
+VERIFICACIÓN
+41 pruebas automatizadas aprobadas; bundle transpilado correctamente. Se realizaron compras completas de prueba en ambas modalidades con SQLite y se comprobó el registro de tiempos, idempotencia y restricciones manuales. En Chromium aislado, conectado por un puente a la API local, se verificaron 42 comprobaciones de anchura (320–1920 px) en carrito, pago y comprobante. En ambas modalidades la imagen extraída del PDF coincide exactamente con los píxeles RGB del comprobante original. Se mantienen los datos de ejemplo y la tarjeta de prueba, sin cobros reales. No se ha comprobado Safari en un dispositivo físico ni publicado esta versión en GitHub. Los tiempos son estimaciones configurables, no predicciones reales de tránsito o de la operación comercial.

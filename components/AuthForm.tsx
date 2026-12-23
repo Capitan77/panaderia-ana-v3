@@ -1,0 +1,45 @@
+'use client';
+import React from 'react';
+import type {Bootstrap} from '@/lib/types';
+import {safePath,PASSWORD_MIN,PASSWORD_MAX} from '@/lib/domain/rules.mjs';
+import {AddressForm,type AddressInput} from './AddressForm';
+import {A,Button,Field,Notice,Icon,api,errorText,asset,notify,type Navigate} from './ui';
+export function Captcha(_: {onToken:(s:string)=>void}){return null;}
+type Details={name:string;phone:string;email:string;password:string};
+type Method='email'|'phone';
+type Challenge={challenge_id:string;code:string;expires_at:number;method:Method;target:string};
+interface Props{view:'login'|'register'|'recover'|'phone';data:Bootstrap;nav:Navigate;refresh:()=>Promise<void>;next:string}
+interface State{step:number;busy:boolean;error:string;details:Details|null;target:string;method:Method;challenge:Challenge|null;resetToken:string;codeInput:string;now:number;}
+export class AuthForm extends React.Component<Props,State>{
+ state:State={step:1,busy:false,error:'',details:null,target:'',method:'email',challenge:null,resetToken:'',codeInput:'',now:Date.now()};
+ timer?:ReturnType<typeof setInterval>;
+ componentDidMount(){if(this.props.view==='recover')this.timer=setInterval(()=>this.setState({now:Date.now()}),1000);}
+ componentWillUnmount(){clearInterval(this.timer);}
+ async work(fn:()=>Promise<void>){if(this.state.busy)return;this.setState({busy:true,error:''});try{await fn();}catch(e){const message=errorText(e);this.setState({error:message});notify(message,'error');}finally{this.setState({busy:false});}}
+ async register(address:AddressInput|null){const d=this.state.details;if(!d)throw new Error('Completa tus datos.');await api('auth/register',{...d,address});this.setState({details:null});await this.props.refresh();notify('Tu cuenta se ha creado correctamente.');this.props.nav(safePath(this.props.next));}
+ async generate(email=this.state.target){const c=await api<Challenge>('auth/recover/start',{email,method:this.state.method});this.setState({target:email,challenge:c,codeInput:'',step:2,now:Date.now()});notify('Código de recuperación generado.','info');}
+ async submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);await this.work(async()=>{const v=this.props.view,s=this.state;
+ if(v==='login'){await api('auth/login',{email:f.get('email'),password:f.get('password')});await this.props.refresh();notify('Has iniciado sesión correctamente.');this.props.nav(safePath(this.props.next));}
+ else if(v==='register'){const password=String(f.get('password'));if(password!==String(f.get('confirm')))throw new Error('Las contraseñas deben coincidir.');this.setState({details:{name:String(f.get('name')),phone:String(f.get('phone')),email:String(f.get('email')),password},step:2});}
+ else if(v==='recover'){if(s.step===1)await this.generate(String(f.get('email')).trim());else if(s.step===2){const r=await api<{ok:boolean;message?:string;reset_token?:string}>('auth/recover/verify',{email:s.target,challenge_id:s.challenge?.challenge_id,code:s.codeInput});if(!r.ok||!r.reset_token)throw new Error(r.message||'No se pudo verificar el código.');this.setState({step:3,resetToken:r.reset_token,challenge:null,codeInput:''});notify('Código verificado correctamente.');}else{if(f.get('password')!==f.get('confirm'))throw new Error('Las contraseñas deben coincidir.');await api('auth/recover/finish',{email:s.target,reset_token:s.resetToken,password:f.get('password')});await this.props.refresh();notify('Tu contraseña se ha actualizado correctamente.');this.props.nav('/iniciar-sesion');}}
+ });}
+ render(){const {view,nav,data}=this.props,s=this.state,reg=view==='register',recover=view==='recover',portfolio=Boolean((window as any).__ANA_PORTFOLIO),seconds=s.challenge?Math.max(0,Math.ceil((s.challenge.expires_at-s.now)/1000)):0;
+ if(view==='phone')return <div className="auth-area"><Notice type="info">La edición local no utiliza SMS.</Notice></div>;
+ if(reg&&s.step===2)return <div className="auth-area"><div className="form-panel wide"><div className="stepper"><span>1</span><span className="current">2</span></div>{s.error&&<Notice>{s.error}</Notice>}<AddressForm externalBusy={s.busy} zones={data.zones} title="Registrar cuenta" button="Crear cuenta" back={()=>this.setState({step:1})} onSave={a=>this.register(a)} skip={()=>this.work(()=>this.register(null))}/></div></div>;
+ return <div className="auth-area"><div className={`form-panel${recover?' recovery-panel':''}`}><div className="auth-brand"><img src={asset('/brand/mark.png')} alt="Panadería Ana"/></div>{(reg||recover)&&<div className="stepper" aria-label={`Paso ${s.step} de ${reg?2:3}`}>{(reg?['1','2']:['1 · Método','2 · Código','3 · Contraseña']).map((label,i)=><span key={i} className={i+1===s.step?'current':''} aria-current={i+1===s.step?'step':undefined}>{label}</span>)}</div>}
+ <h1>{reg?'Registrar cuenta':recover?(s.step===1?'Recupera tu contraseña':s.step===2?'Verifica tu código':'Cambiar contraseña'):'Iniciar sesión'}</h1>{s.error&&<Notice>{s.error}</Notice>}
+ <form key={s.step} onSubmit={e=>this.submit(e)}>
+ {reg&&<><Field label="Nombres y apellidos"><input name="name" required minLength={2} maxLength={120} defaultValue={s.details?.name}/></Field><Field label="Número telefónico"><input name="phone" type="tel" required maxLength={25} defaultValue={s.details?.phone}/></Field></>}
+ {(!recover||s.step===1)&&<Field label={recover?'Correo registrado':'Correo electrónico'}><input name="email" type="email" required maxLength={200} defaultValue={recover?s.target:s.details?.email} placeholder={portfolio?'nombre@example.com':undefined}/></Field>}
+ {recover&&s.step===1&&<><p className="form-caption">Elige el método de recuperación.</p><div className="recovery-methods" role="group" aria-label="Método de recuperación">{([{id:'email',title:'Correo electrónico'},{id:'phone',title:'Número de celular'}] as const).map(m=><button key={m.id} type="button" className={`recovery-method${s.method===m.id?' selected':''}`} aria-pressed={s.method===m.id} onClick={()=>this.setState({method:m.id})}><strong>{m.title}</strong></button>)}</div><p className="small muted">En esta edición el código se muestra en pantalla; no se envía por correo ni SMS.</p></>}
+ {recover&&s.step===2&&s.challenge&&<><Field label={s.challenge.method==='email'?'Correo vinculado':'Teléfono vinculado'}><input readOnly value={s.challenge.target}/></Field><div className="verification-box"><span>Código de verificación</span><strong>{seconds?s.challenge.code:'— — —'}</strong><small>{seconds?`Válido durante ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} · un solo uso`:'Código vencido'}</small></div><Field label="Código de autenticación"><input className="verification-input" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} value={s.codeInput} placeholder="000000" onChange={e=>this.setState({codeInput:e.target.value.replace(/\D/g,'').slice(0,6)})}/></Field></>}
+ {(!recover||s.step===3)&&<Field label={recover?'Nueva contraseña':'Contraseña'} hint={reg||recover?`${PASSWORD_MIN} caracteres como mínimo.`:undefined}><input name="password" type="password" required minLength={reg||recover?PASSWORD_MIN:1} maxLength={PASSWORD_MAX} autoComplete={reg||recover?'new-password':'current-password'} defaultValue={reg?s.details?.password:undefined}/></Field>}
+ {(reg||recover&&s.step===3)&&<Field label={recover?'Confirmar nueva contraseña':'Confirmar contraseña'}><input name="confirm" type="password" required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} defaultValue={reg?s.details?.password:undefined}/></Field>}
+ {reg&&<label className="checkbox"><input type="checkbox" required/><span>He leído los <A nav={nav} href="/terminos">términos</A> y la <A nav={nav} href="/privacidad">privacidad</A>.</span></label>}
+ {portfolio&&!recover&&<p className="small muted">Usa datos de ejemplo, no información personal ni contraseñas reales.</p>}
+ <Button className="button full" busy={s.busy} disabled={recover&&s.step===2&&(!seconds||s.codeInput.length!==6)}>{view==='login'?'Iniciar sesión':reg?'Continuar':s.step===1?'Generar código de autenticación':s.step===2?'Verificar código':'Confirmar cambio'}<Icon name="arrow"/></Button></form>
+ {recover&&s.step===2&&<button className="button secondary full recovery-resend" disabled={s.busy||Boolean(s.challenge&&s.now<s.challenge.expires_at-270000)} onClick={()=>this.work(()=>this.generate())}>Generar otro código</button>}
+ {recover&&<A nav={nav} href="/iniciar-sesion" className="text-button centered recovery-back">Volver a iniciar sesión</A>}
+ {view==='login'&&<><div className="auth-links"><A nav={nav} href="/recuperar">¿Olvidaste tu contraseña?</A><A nav={nav} href="/registrar">Crear cuenta</A></div>{portfolio&&<button className="button secondary full" disabled={s.busy} onClick={()=>this.work(async()=>{await api('auth/portfolio',{});await this.props.refresh();notify('Bienvenido a Panadería Ana.');nav(safePath(this.props.next));})}>Explorar tienda y administración</button>}</>}
+ </div></div>;}
+}
